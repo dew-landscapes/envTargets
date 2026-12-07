@@ -17,14 +17,12 @@
 sdm_progress <- function(sdm_store = tars$sdm$store,
                          grain = "fine",
                          pred_dir,
-                         find_progress = c("boundary", "prep", "tune", "full_run", "pred", "thresh", "reproject"),
+                         find_progress = c("boundary", "prep", "tune", "full_run", "model", "pred", "thresh", "reproject"),
                          expected = FALSE,
                          return_log = FALSE,
                          taxa = NULL) {
 
   if(length(grain) > 1 || !grain %in% c("coarse", "fine")) stop("'grain' must be *one* of 'coarse' or 'fine'")
-
-  if(any(!grepl(grain, pred_dir))) stop("pred_dir (.../", basename(pred_dir), ") does not match grain ('", grain, "')")
 
   toi <- tibble::tibble(
     toi = if(is.null(taxa)) {
@@ -42,34 +40,27 @@ sdm_progress <- function(sdm_store = tars$sdm$store,
                               collapse = "|"))
   } else pred_dir
 
-  check_dirs <- c(check_dirs, fs::dir_ls(check_dirs, type = "dir", recurse = TRUE)) |> unname()
-  check_dirs <- check_dirs[!grepl("tiles", check_dirs)]
+  check_dirs <- c(check_dirs, fs::dir_ls(check_dirs, type = "dir", recurse = TRUE)) |>
+    unname() |>
+    stringr::str_subset("tiles", negate = TRUE) |>
+    stringr::str_subset(paste0(grain, "$"))
 
   files <- purrr::set_names(find_progress) |>
     purrr::map(\(x) {
 
-      df <- if(x == "boundary") {
-        tibble::tibble(toi = fs::dir_ls(check_dirs,
-                                        recurse = FALSE,
-                                        type = "file",
-                                        regexp = "boundary.parquet") |>
-                         dirname() |> basename(),
-                       boundary = TRUE) |>
-          dplyr::mutate(tar_id = make_tar_id(toi))
+      df <- if(x %in% c("boundary", "prep", "tune", "full_run", "model")) {
 
-      } else if(x %in% c("prep", "tune", "full_run")) {
-        tibble::tibble(toi = fs::dir_ls(check_dirs,
-                                        recurse = FALSE,
-                                        type = "file",
-                                        regexp = paste0(x, "\\.rds$")) |>
-                         dirname() |> basename(),
-                       !!rlang::ensym(x) := TRUE) |>
-          dplyr::mutate(tar_id = make_tar_id(toi))
+        pths <- fs::dir_ls(check_dirs,
+                           recurse = FALSE,
+                           type = "file",
+                           regexp = paste0(x, "\\.(parquet|rds)$"))
 
+        toi |>
+          dplyr::mutate(!!rlang::ensym(x) := tar_id %in% unlist(stringr::str_split(pths, "/")))
 
       } else if(x %in% c("pred", "thresh")) {
         tibble::tibble(toi = fs::dir_ls(check_dirs,
-                                        recurse = FALSE,
+                                        recurse = 2,
                                         type = "file",
                                         regexp = paste0(".*__", x, "__.*\\.tif$")) |>
                          basename() |>
@@ -79,9 +70,9 @@ sdm_progress <- function(sdm_store = tars$sdm$store,
 
       } else if(x == "reproject") {
         tibble::tibble(toi = fs::dir_ls(check_dirs,
-                                        recurse = FALSE,
+                                        recurse = 2,
                                         type = "file",
-                                        pattern = ".*__thresh_[0-9]{4}.*\\.tif$") |>
+                                        regexp = ".*__thresh_[0-9]{4}.*\\.tif$") |>
                          basename() |>
                          gsub("__thresh.*", "\\1", x=_),
                        reproject = TRUE) |>
