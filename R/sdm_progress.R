@@ -31,12 +31,11 @@ sdm_progress <- function(sdm_store = tars$sdm$store,
   ) |>
     dplyr::mutate(tar_id = make_tar_id(toi))
 
-  check_dirs <- fs::dir_ls(pred_dir,
-                           type = "dir",
-                           regexp = paste(stringr::str_escape(toi$toi),
-                                          stringr::str_escape(toi$tar_id),
-                                          sep = "|",
-                                          collapse = "|"))
+  check_dirs <- tibble::tibble(pth = fs::dir_ls(pred_dir,
+                                                type = "dir")) |>
+    dplyr::mutate(tar_id = basename(pth)) |>
+    dplyr::semi_join(toi) |>
+    dplyr::pull(pth)
 
   check_dirs <- c(check_dirs, fs::dir_ls(check_dirs, type = "dir", recurse = TRUE)) |>
     unname() |>
